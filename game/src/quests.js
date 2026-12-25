@@ -40,7 +40,7 @@ export const NPCS = [
   {
     id: 'shepherd', name: 'Shepherd Wren', x: 560, y: 1620, home: [560, 1620],
     cloak: '#5d7350', hat: 'cap', wander: 170,
-    lines: ['Sheep know every shortcut. Follow one sometime.', 'Castle crows stole my lunch again.'],
+    lines: ['Sheep know every shortcut. Follow one sometime.', 'Castle crows stole my lunch again.', 'Teal lantern-moths drift at dusk — catch them, they light your way.'],
   },
 ];
 
@@ -128,6 +128,8 @@ export const QUEST_LINES = {
 export const DISCOVERY_SCORE = 150;
 export const SHARD_SCORE = 200;
 export const BRAZIER_SCORE = 250;
+export const WISP_SCORE = 60;
+export const RUNE_SCORE = 120;
 
 export function landmarkName(id) {
   const found = landmark(id);

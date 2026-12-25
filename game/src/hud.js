@@ -3,7 +3,7 @@
 // help and festival screens. The map is painted from the same data
 // as the terrain, so it always matches the ground under your feet.
 
-import { WORLD_W, WORLD_H, RIVER, LAKE, SEA_Y, LANDMARKS, ROADS, clamp } from './world.js';
+import { WORLD_W, WORLD_H, RIVER, LAKE, SEA_Y, LANDMARKS, ROADS, RUNE_STONES, clamp } from './world.js';
 
 const PANEL = 'rgba(24,34,27,0.82)';
 const PARCHMENT = '#fdf6dd';
@@ -127,6 +127,22 @@ function paintMap(ctx, state, box, { labels = false, route = true } = {}) {
       text(ctx, lm.name, px, py + 24, { size: 15, weight: 700, align: 'center', colour: '#fdf6dd' });
     }
   }
+  // lantern-moths still at large, teal sparks
+  ctx.fillStyle = '#6fc7bd';
+  for (const wisp of state.wisps) {
+    if (wisp.taken) continue;
+    ctx.beginPath(); ctx.arc(sx(wisp.x), sy(wisp.y), labels ? 4.6 : 3, 0, Math.PI * 2); ctx.fill();
+  }
+  // rune stones, hollow until read
+  RUNE_STONES.forEach((stone, i) => {
+    const px = sx(stone.x);
+    const py = sy(stone.y);
+    ctx.strokeStyle = state.runesRead.has(i) ? '#a8e6dc' : 'rgba(253,246,221,0.65)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(px, py - 6); ctx.lineTo(px + 5, py + 5); ctx.lineTo(px - 5, py + 5);
+    ctx.closePath(); ctx.stroke();
+  });
   // waypoint flag
   if (state.waypoint) {
     const px = sx(state.waypoint.x);
@@ -192,7 +208,7 @@ export function drawHud(ctx, state, view) {
     const qx = 18;
     const qy = 18;
     const qw = 372;
-    const qh = obj.quest.hint && state.questStep === 2 ? 128 : 106;
+    const qh = obj.quest.hint && state.questStep === 2 ? 150 : 106;
     panel(ctx, qx, qy, qw, qh);
     text(ctx, '✦ QUEST', qx + 18, qy + 22, { size: 13, colour: GOLD, weight: 800 });
     text(ctx, obj.quest.title, qx + 18, qy + 47, { size: 21, weight: 800, font: 'Georgia, "Times New Roman", serif' });
@@ -201,7 +217,7 @@ export function drawHud(ctx, state, view) {
       text(ctx, obj.progress, qx + qw - 18, qy + 22, { size: 14, colour: '#ffd98a', weight: 700, align: 'right' });
     }
     if (obj.quest.hint && state.questStep === 2) {
-      wrapText(ctx, obj.quest.hint, qx + 18, qy + 104, qw - 36, 18, 13.5, 'rgba(253,246,221,0.75)');
+      wrapText(ctx, obj.quest.hint, qx + 18, qy + 122, qw - 36, 18, 13.5, 'rgba(253,246,221,0.75)');
     }
     // shard pips
     for (let i = 0; i < 5; i++) {
@@ -216,11 +232,13 @@ export function drawHud(ctx, state, view) {
   }
 
   // score, clock and discoveries under the journal
-  const sy = obj ? (state.questStep === 2 ? 158 : 136) : 18;
+  const sy = obj ? (state.questStep === 2 ? 180 : 136) : 18;
   panel(ctx, 18, sy, 372, 44, 12);
   text(ctx, `★ ${state.score}`, 36, sy + 22, { size: 17, weight: 800, colour: GOLD });
-  text(ctx, `⏱ ${formatTime(state.elapsed)}`, 150, sy + 22, { size: 16, weight: 600 });
-  text(ctx, `⌂ ${state.discovered.size}/${LANDMARKS.length} places`, 372, sy + 22, { size: 15, weight: 600, align: 'right' });
+  text(ctx, `⏱ ${formatTime(state.elapsed)}`, 138, sy + 22, { size: 16, weight: 600 });
+  text(ctx, `⌂ ${state.discovered.size}/${LANDMARKS.length}`, 224, sy + 22, { size: 15, weight: 600 });
+  text(ctx, `✿ ${state.wispsCaught}/${state.wisps.length}`, 292, sy + 22, { size: 14.5, weight: 700, colour: '#a8e6dc' });
+  text(ctx, `▲ ${state.runesRead.size}/${RUNE_STONES.length}`, 372, sy + 22, { size: 14.5, weight: 700, colour: '#ffd98a', align: 'right' });
 
   // minimap, top-right, with a compass rose
   const mapW = 252;
@@ -278,8 +296,8 @@ export function drawHud(ctx, state, view) {
     ctx.globalAlpha = alpha;
     ctx.font = '600 17px "Segoe UI", system-ui, sans-serif';
     const tw = Math.min(w - 80, ctx.measureText(state.toast.text).width + 52);
-    panel(ctx, w / 2 - tw / 2, 26, tw, 50, 16);
-    text(ctx, state.toast.text, w / 2, 51, { size: 17, weight: 600, align: 'center' });
+    panel(ctx, w / 2 - tw / 2, h - 216, tw, 50, 16);
+    text(ctx, state.toast.text, w / 2, h - 191, { size: 17, weight: 600, align: 'center' });
     ctx.restore();
   }
 
@@ -287,7 +305,7 @@ export function drawHud(ctx, state, view) {
   panel(ctx, w / 2 - 330, h - 46, 660, 34, 17);
   text(
     ctx,
-    'WASD move · Shift sprint · E interact / ride · Click set waypoint · M map · H help · N sound',
+    'WASD move · Shift sprint · F ember dash · E interact / ride · Click waypoint · M map · H help · N sound',
     w / 2, h - 29, { size: 13.5, align: 'center', colour: 'rgba(253,246,221,0.88)' },
   );
 
@@ -377,7 +395,7 @@ export function drawTitle(ctx, state, view) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
   const cy = h * 0.34;
-  text(ctx, '✦  A N   O P E N - W O R L D   E R R A N D  ✦', w / 2, cy - 92, {
+  text(ctx, '✦  T H E   L A S T   L A N T E R N   R O A D  ✦', w / 2, cy - 92, {
     size: 15, weight: 800, align: 'center', colour: '#ffd98a',
   });
   ctx.save();
@@ -403,7 +421,16 @@ export function drawTitle(ctx, state, view) {
     size: 19, weight: 800, align: 'center', colour: GOLD,
   });
   ctx.restore();
-  text(ctx, 'WASD / arrows — walk · Shift — sprint · E — talk, gather, ride the horse-cart', w / 2, h - 84, {
+  const chips = ['7 landmarks', 'horse-cart', 'day → dusk', '12 lantern-moths', '6 rune stones', 'synth music'];
+  ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
+  const chipWidths = chips.map((c) => ctx.measureText(c).width + 34);
+  let chipX = w / 2 - chipWidths.reduce((a, b) => a + b + 10, -10) / 2;
+  chips.forEach((chip, i) => {
+    panel(ctx, chipX, cy + 206, chipWidths[i], 36, 18);
+    text(ctx, chip, chipX + chipWidths[i] / 2, cy + 224, { size: 14, weight: 700, align: 'center', colour: '#ffd98a' });
+    chipX += chipWidths[i] + 10;
+  });
+  text(ctx, 'WASD / arrows — walk · Shift — sprint · F — ember dash · E — talk, gather, ride the horse-cart', w / 2, h - 84, {
     size: 15.5, align: 'center', colour: 'rgba(253,246,221,0.92)',
   });
   text(ctx, 'Click — plant a waypoint flag · M — map of the Vale · H — help · N — sound on/off', w / 2, h - 56, {
@@ -416,7 +443,7 @@ export function drawHelp(ctx, state, view) {
   ctx.fillStyle = 'rgba(16,24,18,0.7)';
   ctx.fillRect(0, 0, w, h);
   const pw = 620;
-  const ph = 486;
+  const ph = 526;
   const px = w / 2 - pw / 2;
   const py = h / 2 - ph / 2;
   panel(ctx, px, py, pw, ph, 20);
@@ -427,6 +454,7 @@ export function drawHelp(ctx, state, view) {
   const rows = [
     ['WASD / ←↑↓→', 'Walk the roads and meadows'],
     ['Shift', 'Sprint (mind your stamina)'],
+    ['F', 'Ember dash — a burst of speed, costs a little stamina'],
     ['E', 'Talk · gather shards · light braziers · ride / leave the horse-cart'],
     ['Mouse click', 'Plant a waypoint flag to navigate by'],
     ['M', 'Open the map of the Vale — route, landmarks, lost shards'],
@@ -443,7 +471,7 @@ export function drawHelp(ctx, state, view) {
   text(ctx, 'Roads are faster than meadows — and the horse-cart is faster still.', w / 2, py + ph - 66, {
     size: 15.5, align: 'center', colour: '#ffd98a', weight: 600,
   });
-  text(ctx, 'Discover all 7 landmarks, pet the sheep, ring the harbor bell. Press H to return.', w / 2, py + ph - 36, {
+  text(ctx, 'Catch 12 lantern-moths, read 6 rune stones, pet the sheep. Press H to return.', w / 2, py + ph - 36, {
     size: 14.5, align: 'center', colour: 'rgba(253,246,221,0.85)',
   });
   void state;
@@ -454,7 +482,7 @@ export function drawWin(ctx, state, view) {
   ctx.fillStyle = 'rgba(16,24,18,0.58)';
   ctx.fillRect(0, 0, w, h);
   const pw = 640;
-  const ph = 440;
+  const ph = 524;
   const px = w / 2 - pw / 2;
   const py = h / 2 - ph / 2;
   panel(ctx, px, py, pw, ph, 22);
@@ -471,6 +499,8 @@ export function drawWin(ctx, state, view) {
     ['Time on the road', formatTime(state.elapsed)],
     ['Landmarks discovered', `${state.discovered.size} / ${LANDMARKS.length}`],
     ['Sheep petted', `${state.sheepPetted}`],
+    ['Lantern-moths caught', `${state.wispsCaught} / ${state.wisps.length}`],
+    ['Rune stones read', `${state.runesRead.size} / ${RUNE_STONES.length}`],
   ];
   rows.forEach(([k, v], i) => {
     const ry = py + 208 + i * 42;

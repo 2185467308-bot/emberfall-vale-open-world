@@ -11,7 +11,7 @@ export function createPlayer() {
     x: PLAYER_HOME.x, y: PLAYER_HOME.y,
     vx: 0, vy: 0, angle: -Math.PI / 2, face: 1,
     walkPhase: 0, moving: false, speedNorm: 0,
-    stamina: 1, stepTimer: 0,
+    stamina: 1, stepTimer: 0, dashTimer: 0, dashCooldown: 0,
   };
 }
 
@@ -105,7 +105,10 @@ export function updatePlayer(state, dt, move, sprint) {
   const ground = groundAt(p.x, p.y);
   const groundBonus = ground === 'road' ? 1.14 : ground === 'sand' ? 0.88 : ground === 'forest' ? 0.93 : 1;
   const wantSprint = sprint && len > 0 && p.stamina > 0.02;
-  const topSpeed = (wantSprint ? 338 : 216) * groundBonus;
+  p.dashTimer = Math.max(0, p.dashTimer - dt);
+  p.dashCooldown = Math.max(0, p.dashCooldown - dt);
+  const dashBoost = p.dashTimer > 0 ? 1.85 : 1; // ember dash (F)
+  const topSpeed = (wantSprint ? 338 : 216) * groundBonus * dashBoost;
 
   let tx = 0;
   let ty = 0;
@@ -136,6 +139,13 @@ export function updatePlayer(state, dt, move, sprint) {
         });
       }
     }
+  }
+  if (p.dashTimer > 0 && p.moving) {
+    spawnParticle(state, {
+      x: p.x - p.vx * 0.04, y: p.y - 18 + Math.random() * 26,
+      vx: -p.vx * 0.25, vy: -30, maxLife: 0.45, size: 5,
+      color: '#ffb347', kind: 'spark',
+    });
   }
   if (wantSprint && p.moving) p.stamina = clamp(p.stamina - dt * 0.24, 0, 1);
   else p.stamina = clamp(p.stamina + dt * 0.16, 0, 1);

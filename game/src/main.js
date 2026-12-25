@@ -3,10 +3,10 @@
 // for conversations, pickups and discoveries, and stages the four
 // screenshot scenes (?shot=cover|map|quest|vehicle) deterministically.
 
-import { WORLD_W, WORLD_H, LANDMARKS, SHARD_SPOTS, BRAZIERS, SIGNPOSTS, HOUSES, dist, clamp, lerp } from './world.js';
+import { WORLD_W, WORLD_H, LANDMARKS, SHARD_SPOTS, BRAZIERS, SIGNPOSTS, HOUSES, WISP_SPOTS, RUNE_STONES, dist, clamp, lerp } from './world.js';
 import { drawWorld, buildTerrain } from './render.js';
 import { drawHud, drawBigMap, drawTitle, drawHelp, drawWin } from './hud.js';
-import { NPCS, objective, QUEST_LINES, DISCOVERY_SCORE, SHARD_SCORE, BRAZIER_SCORE } from './quests.js';
+import { NPCS, objective, QUEST_LINES, DISCOVERY_SCORE, SHARD_SCORE, BRAZIER_SCORE, WISP_SCORE, RUNE_SCORE } from './quests.js';
 import {
   createPlayer, createCart, createVillagers, createAnimals, createBirds,
   updatePlayer, updateCart, updateVillagers, updateAnimals,
@@ -49,6 +49,9 @@ function freshState() {
     particles: [],
     shards: SHARD_SPOTS.map((s) => ({ x: s.x, y: s.y, taken: false })),
     shardsHeld: 0,
+    wisps: WISP_SPOTS.map((s, i) => ({ x: s.x, y: s.y, homeX: s.x, homeY: s.y, phase: i * 1.93, taken: false })),
+    wispsCaught: 0,
+    runesRead: new Set(),
     braziersLit: [false, false, false],
     questStep: 0,
     objective: null,
@@ -131,6 +134,12 @@ function nearestInteraction() {
   for (const sign of SIGNPOSTS) {
     if (near(sign.x, sign.y, 78)) return { kind: 'sign', sign, label: 'Read the signpost' };
   }
+  for (let i = 0; i < RUNE_STONES.length; i++) {
+    const stone = RUNE_STONES[i];
+    if (near(stone.x, stone.y, 84)) {
+      return { kind: 'rune', index: i, stone, label: state.runesRead.has(i) ? `Re-read the ${stone.name}` : `Read the ${stone.name}` };
+    }
+  }
   if (near(1298, 1986, 92)) return { kind: 'bell', label: 'Ring the harbor bell' };
   if (near(600, 676, 110)) return { kind: 'windmill', label: 'Give the sails a push' };
   for (const a of state.animals) {
@@ -199,6 +208,17 @@ function doInteraction(action) {
       toast(`🪧 ${action.sign.text}`, 4.6);
       sfx.uiClick();
       break;
+    case 'rune': {
+      const first = !state.runesRead.has(action.index);
+      if (first) {
+        state.runesRead.add(action.index);
+        state.score += RUNE_SCORE;
+        sfx.discover();
+        burst(state, action.stone.x, action.stone.y - 56, { n: 20, color: '#6fc7bd', speed: 120, size: 4, life: 0.9 });
+      } else sfx.uiClick();
+      toast(`🗿 ${action.stone.name}: ${action.stone.lore}${first ? `  (+${RUNE_SCORE} · ${state.runesRead.size}/${RUNE_STONES.length})` : ''}`, 5.6);
+      break;
+    }
     case 'bell':
       state.bellSwing = 3;
       sfx.bell();
@@ -251,6 +271,35 @@ function checkShardPickups() {
     }
     void i;
   });
+}
+
+// Lantern-moths drift in slow circles over their home corner and
+// shy a little from a fast approach; brush past to catch one.
+function updateWisps(dt) {
+  const p = state.player;
+  for (const wisp of state.wisps) {
+    if (wisp.taken) continue;
+    wisp.phase += dt * 0.9;
+    let tx = wisp.homeX + Math.cos(wisp.phase) * 64;
+    let ty = wisp.homeY + Math.sin(wisp.phase * 1.3) * 42;
+    const d = dist(p.x, p.y, wisp.x, wisp.y);
+    if (d < 120 && d > 1) { // drift away, but never far
+      tx += ((wisp.x - p.x) / d) * 46;
+      ty += ((wisp.y - p.y) / d) * 30;
+    }
+    wisp.x = lerp(wisp.x, tx, Math.min(1, dt * 2.2));
+    wisp.y = lerp(wisp.y, ty, Math.min(1, dt * 2.2));
+    if (d < (state.mounted ? 66 : 52)) {
+      wisp.taken = true;
+      state.wispsCaught += 1;
+      state.score += WISP_SCORE;
+      sfx.pickup(2 + (state.wispsCaught % 4));
+      burst(state, wisp.x, wisp.y - 26, { n: 22, color: '#6fc7bd', speed: 140, size: 4.5, life: 0.9 });
+      toast(state.wispsCaught >= WISP_SPOTS.length
+        ? '🦋 Every lantern-moth in the Vale rides with you now. Your lantern is a small sun!'
+        : `🦋 Lantern-moth caught — ${state.wispsCaught} of ${WISP_SPOTS.length}  (+${WISP_SCORE})`, 3.4);
+    }
+  }
 }
 
 function checkDiscoveries() {
@@ -339,26 +388,40 @@ function updateAmbient(dt) {
 // at its most complete. Normal play never takes this path.
 function stageShot(name) {
   state.freezeLight = true;
+  state.staged = name;
   state.mode = 'play';
   const p = state.player;
   if (name === 'cover') {
-    state.timeOfDay = 0.64;
+    // Golden-hour hero shot: traveller in the foreground with lantern
+    // lit, horse-cart waiting on the east road, plaza and well behind,
+    // a lantern-moth drifting in frame.
+    state.timeOfDay = 0.78;
     state.questStep = 1;
     state.shardsHeld = 2;
     state.shards[0].taken = true;
     state.shards[1].taken = true;
-    state.score = 650;
+    state.wispsCaught = 3;
+    state.wisps[0].taken = true;
+    state.wisps[1].taken = true;
+    state.wisps[4].taken = true;
+    state.wisps[2].x = 1018; state.wisps[2].y = 1664;
+    state.wisps[2].homeX = 1018; state.wisps[2].homeY = 1664;
+    state.runesRead = new Set([0, 1]);
+    state.score = 980;
     state.elapsed = 214;
     state.discovered = new Set(['village', 'windmill', 'castle']);
-    p.x = 1046; p.y = 1418; p.face = 1; p.angle = 0.2; p.moving = true; p.walkPhase = 2.1;
+    p.x = 902; p.y = 1524; p.face = 1; p.angle = 0.12; p.moving = true; p.walkPhase = 2.1;
+    state.cart.x = 1132; state.cart.y = 1572; state.cart.angle = 0.86; state.cart.speed = 0;
     state.waypoint = { x: 1520, y: 1312 };
-    toast('✦ Ember Village — the road east leads to Sarn Bridge', 60);
+    toast('✦ Ember Village at dusk — the east road leads to Sarn Bridge', 60);
   } else if (name === 'map') {
     state.timeOfDay = 0.58;
     state.questStep = 2;
     state.shardsHeld = 5;
     state.shards.forEach((s) => { s.taken = true; });
-    state.score = 1450;
+    state.wispsCaught = 5;
+    state.runesRead = new Set([0, 1, 3]);
+    state.score = 1930;
     state.elapsed = 486;
     state.discovered = new Set(['village', 'windmill', 'castle', 'bridge', 'harbor']);
     p.x = 1790; p.y = 1300; p.face = 1; p.angle = 0;
@@ -371,7 +434,9 @@ function stageShot(name) {
     state.shardsHeld = 5;
     state.shards.forEach((s) => { s.taken = true; });
     state.braziersLit = [true, true, false];
-    state.score = 2100;
+    state.wispsCaught = 7;
+    state.runesRead = new Set([0, 1, 2, 3, 4]);
+    state.score = 2650;
     state.elapsed = 742;
     state.discovered = new Set(['village', 'windmill', 'castle', 'bridge', 'harbor', 'lighthouse', 'shrine']);
     p.x = 2852; p.y = 742; p.face = 1; p.angle = -0.4;
@@ -382,7 +447,9 @@ function stageShot(name) {
     state.questStep = 2;
     state.shardsHeld = 5;
     state.shards.forEach((s) => { s.taken = true; });
-    state.score = 1500;
+    state.wispsCaught = 5;
+    state.runesRead = new Set([0, 1, 3]);
+    state.score = 1980;
     state.elapsed = 512;
     state.discovered = new Set(['village', 'windmill', 'castle', 'bridge', 'harbor']);
     state.mounted = true;
@@ -454,6 +521,17 @@ function handleKeys() {
     else if (state.mode === 'play') state.mode = 'help';
   }
   if (state.mode !== 'play') return;
+  if (wasPressed('KeyF') && !state.mounted) {
+    initAudio();
+    const p = state.player;
+    if (p.dashCooldown <= 0 && p.stamina > 0.18) {
+      p.dashTimer = 0.34;
+      p.dashCooldown = 1.15;
+      p.stamina = clamp(p.stamina - 0.16, 0, 1);
+      sfx.pickup(5);
+      burst(state, p.x, p.y - 24, { n: 14, color: '#ffb347', speed: 150, size: 4, life: 0.5 });
+    }
+  }
   if (wasPressed('KeyE') || wasPressed('Space')) {
     initAudio();
     doInteraction(nearestInteraction());
@@ -488,9 +566,11 @@ function frame(now) {
   if (state.mode === 'play') {
     state.elapsed += dt;
     const move = moveVector();
-    if (state.mounted) updateCart(state, dt, move);
+    if (state.mounted && state.staged === 'vehicle') state.cart.speed = 392;
+    else if (state.mounted) updateCart(state, dt, move);
     else updatePlayer(state, dt, move, sprintHeld());
     checkShardPickups();
+    updateWisps(dt);
     checkDiscoveries();
     const action = nearestInteraction();
     state.prompt = action ? action.label : null;

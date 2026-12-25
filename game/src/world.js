@@ -242,6 +242,36 @@ export const SIGNPOSTS = [
   { x: 1408, y: 1978, text: 'Gull Harbor. Boats leave when the gulls say so.' },
 ];
 
+// Lantern-moths: twelve teal wisps that drift over the Vale's quiet
+// corners. Optional, off the quest road, and worth hunting at dusk —
+// each one caught joins your lantern and brightens its glow.
+export const WISP_SPOTS = [
+  { x: 520, y: 940 },   // west meadow
+  { x: 1330, y: 880 },  // below the castle road
+  { x: 1050, y: 1720 }, // south fields
+  { x: 1760, y: 1080 }, // river bend
+  { x: 2050, y: 1240 }, // east road verge
+  { x: 2440, y: 980 },  // pinewood edge
+  { x: 2980, y: 860 },  // behind the shrine
+  { x: 2880, y: 1340 }, // lighthouse shore road
+  { x: 2380, y: 1780 }, // lake north shore
+  { x: 1830, y: 1980 }, // shore road
+  { x: 760, y: 2060 },  // south-west shore
+  { x: 420, y: 1560 },  // sheep pasture
+];
+
+// Rune stones: six standing stones that remember the Vale's history.
+// Read one with E for a line of lore and a score bonus; the Almanac
+// counter in the HUD tracks how many you have found.
+export const RUNE_STONES = [
+  { x: 1086, y: 1466, name: 'Stone of Roads', lore: '“Every road in the Vale was once a promise somebody kept.”' },
+  { x: 712, y: 520, name: 'Stone of Wind', lore: '“The miller’s grandfather swore the sails turn faster for honest folk.”' },
+  { x: 1296, y: 612, name: 'Stone of Crows', lore: '“The castle fell, but the crows stayed. They are the true garrison.”' },
+  { x: 1906, y: 1412, name: 'Stone of the Crossing', lore: '“Pay the bridge a kind word. It has carried heavier things than you.”' },
+  { x: 2664, y: 560, name: 'Stone of Embers', lore: '“A shrine fire is not lit once. It is lit every time someone returns.”' },
+  { x: 1564, y: 1968, name: 'Stone of Gulls', lore: '“Gull Harbor rule one: the gulls were here first. Rule two: see rule one.”' },
+];
+
 // Where the horse-cart waits, hitched by the village stable.
 export const CART_HOME = { x: 1218, y: 1508, angle: -0.5 };
 export const PLAYER_HOME = { x: 950, y: 1406 };

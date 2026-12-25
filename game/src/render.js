@@ -5,7 +5,7 @@
 
 import {
   WORLD_W, WORLD_H, RIVER, RIVER_HALF, LAKE, SEA_Y, BRIDGE, DOCK,
-  LANDMARKS, ROADS, ROAD_POINTS, HOUSES, NATURE, BRAZIERS, SIGNPOSTS,
+  LANDMARKS, ROADS, ROAD_POINTS, HOUSES, NATURE, BRAZIERS, SIGNPOSTS, RUNE_STONES,
   makeRng, dist, clamp,
 } from './world.js';
 
@@ -1340,6 +1340,82 @@ function drawShard(ctx, state, shard, index) {
   ctx.fill();
 }
 
+// A lantern-moth: two teal wings around a warm glowing body, with a
+// soft halo so it reads from across a meadow at dusk.
+function drawWisp(ctx, state, wisp) {
+  const bob = Math.sin(state.time * 3.1 + wisp.phase * 4) * 7;
+  const x = wisp.x;
+  const y = wisp.y - 44 + bob;
+  glowDot(ctx, x, y, 62, 'rgba(111,199,189,0.9)', 0.5 + state.glow * 0.35);
+  const flap = Math.sin(state.time * 14 + wisp.phase * 6) * 0.55;
+  ctx.fillStyle = 'rgba(168,230,220,0.92)';
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(side * (0.5 + flap));
+    ctx.beginPath();
+    ctx.ellipse(side * 13, -3, 14, 6.5, side * 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = '#ffe9a8';
+  ctx.beginPath(); ctx.arc(x, y, 5.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff7dd';
+  ctx.beginPath(); ctx.arc(x, y, 2.4, 0, Math.PI * 2); ctx.fill();
+  // sparkle trail
+  ctx.fillStyle = 'rgba(111,199,189,0.75)';
+  for (let i = 1; i <= 3; i++) {
+    const tx = x - Math.cos(wisp.phase) * i * 13;
+    const ty = y + i * 7 + Math.sin(state.time * 4 + i * 2) * 3;
+    ctx.beginPath(); ctx.arc(tx, ty, 2.6 - i * 0.5, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+// A rune stone: weathered standing stone, teal runes that glow once
+// read, moss at its foot.
+function drawRuneStone(ctx, state, stone, index) {
+  const read = state.runesRead.has(index);
+  shadow(ctx, stone.x + 8, stone.y + 6, 30, 10, 0.26);
+  ctx.fillStyle = '#7e8a8d';
+  ctx.beginPath();
+  ctx.moveTo(stone.x - 24, stone.y + 8);
+  ctx.lineTo(stone.x - 17, stone.y - 62);
+  ctx.quadraticCurveTo(stone.x, stone.y - 82, stone.x + 16, stone.y - 64);
+  ctx.lineTo(stone.x + 24, stone.y + 8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.2)';
+  ctx.beginPath();
+  ctx.moveTo(stone.x - 17, stone.y - 62);
+  ctx.quadraticCurveTo(stone.x, stone.y - 82, stone.x + 4, stone.y - 66);
+  ctx.lineTo(stone.x - 4, stone.y + 8);
+  ctx.lineTo(stone.x - 24, stone.y + 8);
+  ctx.closePath();
+  ctx.fill();
+  if (read) glowDot(ctx, stone.x, stone.y - 40, 58, 'rgba(111,199,189,0.85)', 0.4);
+  ctx.strokeStyle = read ? '#a8e6dc' : 'rgba(60,80,82,0.75)';
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
+  const pulse = read ? 0.75 + Math.sin(state.time * 2.4 + index) * 0.25 : 1;
+  ctx.save();
+  ctx.globalAlpha = pulse;
+  for (let r = 0; r < 3; r++) {
+    const ry = stone.y - 56 + r * 19;
+    ctx.beginPath();
+    ctx.moveTo(stone.x, ry - 7);
+    ctx.lineTo(stone.x, ry + 7);
+    ctx.moveTo(stone.x, ry - 7);
+    ctx.lineTo(stone.x + (r % 2 ? -9 : 9), ry);
+    ctx.moveTo(stone.x, ry);
+    ctx.lineTo(stone.x + (r % 2 ? 9 : -9), ry + 6);
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.fillStyle = 'rgba(76,138,79,0.8)';
+  ctx.beginPath(); ctx.ellipse(stone.x - 16, stone.y + 8, 17, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(stone.x + 18, stone.y + 9, 13, 5, 0, 0, Math.PI * 2); ctx.fill();
+}
+
 // ---------------------------------------------------------------- particles
 function drawParticles(ctx, state) {
   for (const p of state.particles) {
@@ -1454,6 +1530,16 @@ export function drawWorld(ctx, state, view) {
       drawables.push({ y: shard.y, draw: () => drawShard(ctx, state, shard, i) });
     }
   });
+  RUNE_STONES.forEach((stone, i) => {
+    if (onScreen(stone.x, stone.y)) {
+      drawables.push({ y: stone.y, draw: () => drawRuneStone(ctx, state, stone, i) });
+    }
+  });
+  for (const wisp of state.wisps) {
+    if (!wisp.taken && onScreen(wisp.x, wisp.y)) {
+      drawables.push({ y: wisp.y + 30, draw: () => drawWisp(ctx, state, wisp) });
+    }
+  }
   for (const a of state.animals) {
     if (onScreen(a.x, a.y)) drawables.push({ y: a.y, draw: () => drawAnimal(ctx, state, a) });
   }
@@ -1515,6 +1601,45 @@ export function drawWorld(ctx, state, view) {
   for (const d of drawables) d.draw();
 
   drawParticles(ctx, state);
+
+  // the shrine answers lit braziers with a pillar of ember light
+  const litCount = state.braziersLit.filter(Boolean).length;
+  if (litCount > 0 && onScreen(2780, 620, 700)) {
+    const beamH = 240 + litCount * 130;
+    const beam = ctx.createLinearGradient(0, 600 - beamH, 0, 600);
+    beam.addColorStop(0, 'rgba(255,170,80,0)');
+    beam.addColorStop(1, `rgba(255,170,80,${0.1 + litCount * 0.07})`);
+    ctx.fillStyle = beam;
+    const bw = 26 + litCount * 12 + Math.sin(state.time * 2.6) * 4;
+    ctx.fillRect(2780 - bw / 2, 600 - beamH, bw, beamH);
+    glowDot(ctx, 2780, 596, 90 + litCount * 34, 'rgba(255,150,60,0.95)', 0.35 + litCount * 0.13);
+  }
+
+  // drifting cloud shadows: big soft pools of shade sliding over the
+  // meadows, so the light itself feels alive
+  for (let i = 0; i < 5; i++) {
+    const cx = camX + (((i * 617 + state.time * (16 + i * 4)) % (w + 900)) - 450);
+    const cy = camY + ((i * 389 + Math.sin(state.time * 0.05 + i * 2.4) * 60) % (h + 300)) - 150;
+    const r = 240 + (i % 3) * 110;
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, 'rgba(38,64,52,0.16)');
+    g.addColorStop(1, 'rgba(38,64,52,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, r, r * 0.52, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // pollen and seed-fluff drifting on the breeze, always
+  ctx.fillStyle = 'rgba(255,246,200,0.8)';
+  for (let i = 0; i < 34; i++) {
+    const px = camX + (((i * 271 + state.time * (22 + (i % 5) * 6)) % (w + 120)) - 60);
+    const py = camY + ((i * 167 + Math.sin(state.time * 0.9 + i * 1.9) * 34 + 2400) % (h + 80)) - 40;
+    ctx.save();
+    ctx.globalAlpha = 0.25 + 0.4 * Math.abs(Math.sin(state.time * 1.4 + i * 2.2));
+    ctx.beginPath(); ctx.arc(px, py, 2.1, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
 
   // objective marker: a bouncing golden diamond over the goal
   const target = state.objectiveTarget;
